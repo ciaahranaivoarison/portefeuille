@@ -521,6 +521,16 @@ final Map<String, (String, String)> dictionnaire = {
   ),
   'Cette action est irréversible.': ('This action cannot be undone.', 'Tsy azo averina ity hetsika ity.'),
   'Enregistrer la sauvegarde': ('Save the backup', 'Tehirizina ny tahiry'),
+  'Rechercher une opération…': ('Search a transaction…', 'Karohy hetsika…'),
+  'Transferts': ('Transfers', 'Famindrana'),
+  "Appuyez sur le + de l'accueil pour saisir la première opération.": (
+    'Tap the + on the home screen to enter your first transaction.',
+    'Tsindrio ny + eo amin’ny fandraisana mba hampidirana ny hetsika voalohany.',
+  ),
+  'Mois dernier': ('Last month', 'Volana lasa'),
+  'Évolution sur le temps': ('Evolution over time', 'Fivoaran’ny fotoana'),
+  'Cumul des dépenses': ('Cumulative spending', 'Fitambaran’ny fandaniana'),
+  'utilisé': ('used', 'nampiasaina'),
   'Aperçu des dépenses': ('Spending overview', 'Topimaso ny fandaniana'),
   'Aucune dépense ce mois-ci.': (
     'No spending this month.',
