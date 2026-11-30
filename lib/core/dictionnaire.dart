@@ -521,6 +521,11 @@ final Map<String, (String, String)> dictionnaire = {
   ),
   'Cette action est irréversible.': ('This action cannot be undone.', 'Tsy azo averina ity hetsika ity.'),
   'Enregistrer la sauvegarde': ('Save the backup', 'Tehirizina ny tahiry'),
+  'Aperçu des dépenses': ('Spending overview', 'Topimaso ny fandaniana'),
+  'Aucune dépense ce mois-ci.': (
+    'No spending this month.',
+    'Tsy misy fandaniana amin’ity volana ity.',
+  ),
   'Les plus utilisées': ('Most used', 'Be indrindra ampiasaina'),
   'Compte à créditer': ('Account to credit', 'Kaonty hampidirana vola'),
   'Compte à débiter': ('Account to debit', 'Kaonty hanalana vola'),
