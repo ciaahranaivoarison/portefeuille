@@ -94,11 +94,19 @@ class _BudgetsPageState extends State<BudgetsPage> {
                 final ratio = total == 0 ? 0.0 : depense / total;
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 12),
+                      child: Text(
+                        'Une limite mensuelle par catégorie',
+                        style: TextStyle(fontSize: 13, color: p.texteDoux),
+                      ),
+                    ),
                     _CarteBudget(
                       mois: '${_noms[_mois.month - 1]} ${_mois.year}',
                       total: total,
+                      depense: depense,
                       ratio: ratio,
                       onPrecedent: () => _changerMois(-1),
                       onSuivant: () => _changerMois(1),
@@ -134,11 +142,12 @@ class _BudgetsPageState extends State<BudgetsPage> {
   }
 }
 
-/// Grande carte brune : budget mensuel, mois, barre de progression.
+/// Grande carte brune : ensemble des budgets du mois.
 class _CarteBudget extends StatelessWidget {
   const _CarteBudget({
     required this.mois,
     required this.total,
+    required this.depense,
     required this.ratio,
     required this.onPrecedent,
     required this.onSuivant,
@@ -146,6 +155,7 @@ class _CarteBudget extends StatelessWidget {
 
   final String mois;
   final int total;
+  final int depense;
   final double ratio;
   final VoidCallback onPrecedent;
   final VoidCallback onSuivant;
@@ -166,7 +176,7 @@ class _CarteBudget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Budget mensuel',
+                      'Budget mensuel total',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
@@ -176,15 +186,18 @@ class _CarteBudget extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        InkResponse(
-                          onTap: onPrecedent,
-                          radius: 20,
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Pictogramme(
-                              'chevron-left',
-                              taille: 20,
-                              couleur: p.surHero,
+                        Tooltip(
+                          message: tr('Mois précédent'),
+                          child: InkResponse(
+                            onTap: onPrecedent,
+                            radius: 20,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Pictogramme(
+                                'chevron-left',
+                                taille: 20,
+                                couleur: p.surHero,
+                              ),
                             ),
                           ),
                         ),
@@ -196,15 +209,18 @@ class _CarteBudget extends StatelessWidget {
                             color: p.surHero,
                           ),
                         ),
-                        InkResponse(
-                          onTap: onSuivant,
-                          radius: 20,
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Pictogramme(
-                              'chevron-right',
-                              taille: 20,
-                              couleur: p.surHero,
+                        Tooltip(
+                          message: tr('Mois suivant'),
+                          child: InkResponse(
+                            onTap: onSuivant,
+                            radius: 20,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Pictogramme(
+                                'chevron-right',
+                                taille: 20,
+                                couleur: p.surHero,
+                              ),
                             ),
                           ),
                         ),
@@ -255,13 +271,29 @@ class _CarteBudget extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            '$pourcentage % ${tr('utilisé')}',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: p.surHero.withValues(alpha: 0.9),
-            ),
+          Row(
+            children: [
+              Text(
+                '$pourcentage % ${tr('utilisé')}',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: p.surHero,
+                ),
+              ),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  '${formatAr(depense)} dépensés sur ${formatAr(total)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: p.surHero.withValues(alpha: 0.85),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -269,7 +301,7 @@ class _CarteBudget extends StatelessWidget {
   }
 }
 
-/// Un budget par catégorie : icône, montant prévu, barre, dépensé et %.
+/// Un budget par catégorie : état, barre, prévu, dépensé et restant.
 class _LigneBudget extends StatelessWidget {
   const _LigneBudget({
     required this.budget,
@@ -285,80 +317,158 @@ class _LigneBudget extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final pourcentage = (budget.ratio * 100).round();
+    final depasse = budget.remaining < 0;
+    final (etat, icone) = budget.ratio >= 1
+        ? ('Dépassé', 'alert-octagon')
+        : (budget.ratio >= 0.8
+            ? ('Presque atteint', 'alert-triangle')
+            : ('Dans le budget', 'check-circle'));
 
     return CarteVola(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
-      child: Row(
+      child: Column(
         children: [
-          PastilleCategorie(budget.categoryName, taille: 46),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            children: [
+              PastilleCategorie(budget.categoryName, taille: 46),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        budget.categoryName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15.5,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Text(
-                      formatAr(budget.amount),
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontTitre,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: p.texte,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: Stack(
-                    children: [
-                      Container(height: 8, color: p.surfaceDouce),
-                      FractionallySizedBox(
-                        widthFactor: budget.ratio.clamp(0.0, 1.0),
-                        child: Container(height: 8, color: couleur),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${tr('Dépensé')} : ${formatAr(budget.spent)}',
-                        style: TextStyle(fontSize: 12, color: p.texteDoux),
-                      ),
-                    ),
-                    Text(
-                      '$pourcentage %',
-                      style: TextStyle(
-                        fontSize: 12.5,
+                      budget.categoryName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: couleur,
+                        fontSize: 15.5,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(7, 3, 10, 3),
+                      decoration: BoxDecoration(
+                        color: couleur.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Pictogramme(icone, taille: 14, couleur: couleur),
+                          const SizedBox(width: 5),
+                          Text(
+                            etat,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: couleur,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Prévu',
+                    style: TextStyle(fontSize: 11, color: p.texteDoux),
+                  ),
+                  Text(
+                    formatAr(budget.amount),
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontTitre,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: p.texte,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: Stack(
+              children: [
+                Container(height: 8, color: p.surfaceDouce),
+                FractionallySizedBox(
+                  widthFactor: budget.ratio.clamp(0.0, 1.0),
+                  child: Container(height: 8, color: couleur),
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _Colonne(
+                  libelle: 'Dépensé',
+                  valeur: formatAr(budget.spent),
+                  couleur: p.texte,
+                ),
+              ),
+              Expanded(
+                child: _Colonne(
+                  libelle: depasse ? 'Dépassement' : 'Restant',
+                  valeur: formatAr(depasse ? -budget.remaining : budget.remaining),
+                  couleur: depasse ? p.depense : p.revenu,
+                ),
+              ),
+              Text(
+                '$pourcentage %',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: couleur,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _Colonne extends StatelessWidget {
+  const _Colonne({
+    required this.libelle,
+    required this.valeur,
+    required this.couleur,
+  });
+
+  final String libelle;
+  final String valeur;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(libelle, style: TextStyle(fontSize: 11.5, color: p.texteDoux)),
+        const SizedBox(height: 1),
+        Text(
+          valeur,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppTheme.fontTitre,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: couleur,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -521,6 +521,7 @@ final Map<String, (String, String)> dictionnaire = {
   ),
   'Cette action est irréversible.': ('This action cannot be undone.', 'Tsy azo averina ity hetsika ity.'),
   'Enregistrer la sauvegarde': ('Save the backup', 'Tehirizina ny tahiry'),
+  'Période': ('Period', 'Elanelana'),
   'Rechercher une opération…': ('Search a transaction…', 'Karohy hetsika…'),
   'Transferts': ('Transfers', 'Famindrana'),
   "Appuyez sur le + de l'accueil pour saisir la première opération.": (
