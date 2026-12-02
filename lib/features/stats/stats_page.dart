@@ -9,6 +9,8 @@ import '../../core/formats.dart';
 import '../../core/reglages.dart';
 import '../../data/stats.dart';
 import '../../widgets/anneau_depenses.dart';
+import '../../widgets/pastille_categorie.dart';
+import '../../widgets/pictogramme.dart';
 import '../../widgets/puce_vola.dart';
 import '../../widgets/vola.dart';
 
@@ -20,15 +22,34 @@ class StatsPage extends StatefulWidget {
 }
 
 class _StatsPageState extends State<StatsPage> {
-  String _code = 'mois'; // 'semaine', 'mois', 'precedent' ou 'perso'
-  DateTimeRange? _perso;
-  late Future<PeriodStats> _futur = _charger();
+  static const _periodes = <(String, String)>[
+    ('jour', "Aujourd'hui"),
+    ('semaine', 'Cette semaine'),
+    ('mois', 'Ce mois'),
+    ('precedent', 'Mois dernier'),
+    ('perso', 'Personnalisée'),
+  ];
 
-  /// Premier et dernier jour de la période choisie.
-  (DateTime, DateTime) _plage() {
+  String _code = 'mois';
+  late DateTime _debut;
+  late DateTime _fin;
+  late Future<PeriodStats> _futur;
+
+  @override
+  void initState() {
+    super.initState();
+    final plage = _plage('mois');
+    _debut = plage.$1;
+    _fin = plage.$2;
+    _futur = Stats.instance.pour(_debut, _fin);
+  }
+
+  (DateTime, DateTime) _plage(String code) {
     final n = DateTime.now();
     final jour = DateTime(n.year, n.month, n.day);
-    switch (_code) {
+    switch (code) {
+      case 'jour':
+        return (jour, jour);
       case 'semaine':
         {
           final lundi = jour.subtract(Duration(days: jour.weekday - 1));
@@ -36,48 +57,34 @@ class _StatsPageState extends State<StatsPage> {
         }
       case 'precedent':
         return (DateTime(n.year, n.month - 1, 1), DateTime(n.year, n.month, 0));
-      case 'perso':
-        {
-          final r = _perso;
-          if (r != null) return (r.start, r.end);
-          return (DateTime(n.year, n.month, 1), DateTime(n.year, n.month + 1, 0));
-        }
       default:
         return (DateTime(n.year, n.month, 1), DateTime(n.year, n.month + 1, 0));
     }
   }
 
-  Future<PeriodStats> _charger() {
-    final (debut, fin) = _plage();
-    return Stats.instance.pour(debut, fin);
-  }
-
-  void _choisir(String code) {
+  Future<void> _choisir(String code) async {
+    var plage = _plage(code);
+    if (code == 'perso') {
+      final choisie = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2100),
+        initialDateRange: DateTimeRange(start: _debut, end: _fin),
+      );
+      if (choisie == null) return;
+      plage = (choisie.start, choisie.end);
+    }
     setState(() {
       _code = code;
-      _futur = _charger();
-    });
-  }
-
-  Future<void> _personnaliser() async {
-    final choisie = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      initialDateRange: _perso,
-    );
-    if (choisie == null) return;
-    setState(() {
-      _perso = choisie;
-      _code = 'perso';
-      _futur = _charger();
+      _debut = plage.$1;
+      _fin = plage.$2;
+      _futur = Stats.instance.pour(_debut, _fin);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final (debut, fin) = _plage();
 
     return Scaffold(
       body: Column(
@@ -87,7 +94,7 @@ class _StatsPageState extends State<StatsPage> {
             droite: BoutonIcone(
               icone: 'sliders',
               infobulle: tr('Période personnalisée'),
-              onTap: _personnaliser,
+              onTap: () => _choisir('perso'),
             ),
           ),
           SizedBox(
@@ -96,11 +103,7 @@ class _StatsPageState extends State<StatsPage> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
               children: [
-                for (final (code, libelle) in const [
-                  ('semaine', 'Cette semaine'),
-                  ('mois', 'Ce mois'),
-                  ('precedent', 'Mois dernier'),
-                ])
+                for (final (code, libelle) in _periodes)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: Center(
@@ -111,14 +114,6 @@ class _StatsPageState extends State<StatsPage> {
                       ),
                     ),
                   ),
-                if (_perso != null)
-                  Center(
-                    child: PuceVola(
-                      libelle: 'Personnalisée',
-                      actif: _code == 'perso',
-                      onTap: () => _choisir('perso'),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -127,7 +122,7 @@ class _StatsPageState extends State<StatsPage> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '${formatDate(debut)} – ${formatDate(fin)}',
+                '${formatDate(_debut)} → ${formatDate(_fin)}',
                 style: TextStyle(fontSize: 12.5, color: p.texteDoux),
               ),
             ),
@@ -143,17 +138,76 @@ class _StatsPageState extends State<StatsPage> {
                 if (s == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
+                final categories = [...s.categories]
+                  ..sort((a, b) => b.amount.compareTo(a.amount));
+
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                   children: [
+                    _CarteSolde(
+                      solde: s.balance,
+                      revenus: s.income,
+                      depenses: s.expense,
+                    ),
+                    const SizedBox(height: 22),
                     _Titre('Dépenses par catégorie', p),
                     const SizedBox(height: 10),
                     CarteVola(
                       padding: const EdgeInsets.all(18),
-                      child: AnneauDepenses(
-                        categories: s.categories,
-                        total: s.expense,
-                        taille: 150,
+                      child: Column(
+                        children: [
+                          AnneauDepenses(
+                            categories: s.categories,
+                            total: s.expense,
+                            taille: 150,
+                          ),
+                          if (categories.isNotEmpty && s.expense > 0) ...[
+                            const SizedBox(height: 14),
+                            Divider(color: p.bordure),
+                            for (final c in categories)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: Row(
+                                  children: [
+                                    PastilleCategorie(c.name, taille: 34),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        c.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      formatAr(c.amount),
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontTitre,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: p.texte,
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 48,
+                                      child: Text(
+                                        '${(c.amount / s.expense * 100).round()} %',
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: p.texteDoux,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ],
                       ),
                     ),
                     const SizedBox(height: 22),
@@ -165,8 +219,13 @@ class _StatsPageState extends State<StatsPage> {
                     ),
                     const SizedBox(height: 10),
                     CarteVola(
-                      padding: const EdgeInsets.fromLTRB(10, 18, 18, 12),
-                      child: _Evolution(points: s.points, mensuel: s.monthly),
+                      padding: const EdgeInsets.fromLTRB(10, 18, 18, 14),
+                      child: Column(
+                        children: [
+                          _Evolution(points: s.points, mensuel: s.monthly),
+                          _Pic(points: s.points, mensuel: s.monthly),
+                        ],
+                      ),
                     ),
                   ],
                 );
@@ -194,6 +253,186 @@ class _Titre extends StatelessWidget {
         fontSize: 19,
         fontWeight: FontWeight.w600,
         color: p.texte,
+      ),
+    );
+  }
+}
+
+/// Carte brune : solde de la période, revenus et dépenses.
+class _CarteSolde extends StatelessWidget {
+  const _CarteSolde({
+    required this.solde,
+    required this.revenus,
+    required this.depenses,
+  });
+
+  final int solde;
+  final int revenus;
+  final int depenses;
+
+  Widget _boite(Palette p, String icone, Color couleur, String libelle, int v) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: p.surHero.withValues(alpha: 0.13),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: couleur),
+              child: Pictogramme(icone, taille: 16, couleur: Colors.white),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    libelle,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: p.surHero.withValues(alpha: 0.85),
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      formatAr(v),
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontTitre,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.surHero,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return CarteHero(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Solde de la période',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: p.surHero.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatAr(solde),
+              style: TextStyle(
+                fontFamily: AppTheme.fontTitre,
+                fontSize: 34,
+                fontWeight: FontWeight.w600,
+                color: p.surHero,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _boite(p, 'arrow-up', p.revenu, 'Revenus', revenus),
+              const SizedBox(width: 10),
+              _boite(p, 'arrow-down', p.depense, 'Dépenses', depenses),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mois le plus dépensier, ou plus forte dépense du jour.
+class _Pic extends StatelessWidget {
+  const _Pic({required this.points, required this.mensuel});
+
+  final List<EvolutionPoint> points;
+  final bool mensuel;
+
+  static const _noms = [
+    'Janvier',
+    'Février',
+    'Mars',
+    'Avril',
+    'Mai',
+    'Juin',
+    'Juillet',
+    'Août',
+    'Septembre',
+    'Octobre',
+    'Novembre',
+    'Décembre',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final avecDepense = points.where((pt) => pt.amount > 0).toList();
+    if (avecDepense.isEmpty) return const SizedBox.shrink();
+    var pic = avecDepense.first;
+    for (final pt in avecDepense) {
+      if (pt.amount > pic.amount) pic = pt;
+    }
+    final texte = mensuel
+        ? 'Mois le plus dépensier : ${_noms[pic.date.month - 1]} ${pic.date.year}'
+        : 'Plus forte dépense du jour : ${formatDate(pic.date)}';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: p.accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            Pictogramme('star', taille: 18, couleur: p.accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                texte,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: p.texte,
+                ),
+              ),
+            ),
+            Text(
+              formatAr(pic.amount),
+              style: TextStyle(
+                fontFamily: AppTheme.fontTitre,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.depense,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -329,7 +568,7 @@ class _Evolution extends StatelessWidget {
           ),
           lineBarsData: [
             LineChartBarData(
-              spots: n == 1 ? [FlSpot(0, 0), spots.first.copyWith(x: 1)] : spots,
+              spots: n == 1 ? [const FlSpot(0, 0), FlSpot(1, spots.first.y)] : spots,
               isCurved: true,
               preventCurveOverShooting: true,
               color: p.principal,

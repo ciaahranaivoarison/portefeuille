@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart' hide Text;
 import 'package:gestion_argent/widgets/texte.dart';
 
@@ -6,6 +5,9 @@ import '../../core/app_theme.dart';
 import '../../core/formats.dart';
 import '../../data/repository.dart';
 import '../../data/stats.dart';
+import '../../widgets/anneau_depenses.dart';
+import '../../widgets/badge_compte.dart';
+import '../../widgets/bouton_vola.dart';
 import '../../widgets/pictogramme.dart';
 import '../../widgets/vola.dart';
 import '../add_operation/add_operation_page.dart';
@@ -28,6 +30,7 @@ class _Donnees {
     required this.depenses,
     required this.restant,
     required this.categories,
+    required this.comptes,
   });
 
   final int total;
@@ -35,6 +38,7 @@ class _Donnees {
   final int depenses;
   final int restant;
   final List<CategoryTotal> categories;
+  final List<AccountBalance> comptes;
 }
 
 class _HomePageState extends State<HomePage> {
@@ -54,6 +58,7 @@ class _HomePageState extends State<HomePage> {
       depenses: totaux.expense,
       restant: totaux.remaining,
       categories: stats.categories,
+      comptes: comptes,
     );
   }
 
@@ -138,61 +143,74 @@ class _HomePageState extends State<HomePage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    CarteVola(
+                    _CarteRestant(
+                      restant: d.restant,
+                      revenus: d.revenus,
+                      depenses: d.depenses,
                       onTap: () => widget.surOnglet(4),
-                      child: Row(
-                        children: [
-                          const PastilleSvg('wallet'),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Argent restant',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: p.texteDoux,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  formatAr(d.restant),
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontTitre,
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w600,
-                                    color: d.restant < 0 ? p.depense : p.texte,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Pictogramme(
-                            'chevron-right',
-                            taille: 22,
-                            couleur: p.texteDoux,
-                          ),
-                        ],
-                      ),
                     ),
                     const SizedBox(height: 22),
-                    Text(
-                      'Aperçu des dépenses',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontTitre,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                        color: p.texte,
-                      ),
-                    ),
+                    _Titre('Aperçu des dépenses', p),
                     const SizedBox(height: 10),
                     CarteVola(
                       padding: const EdgeInsets.all(18),
-                      child: _Apercu(
+                      child: AnneauDepenses(
                         categories: d.categories,
                         total: d.depenses,
+                        taille: 150,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    _Titre('Mes comptes', p),
+                    const SizedBox(height: 10),
+                    for (final c in d.comptes)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: CarteVola(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          onTap: () => widget.surOnglet(1),
+                          child: Row(
+                            children: [
+                              BadgeCompte(nom: c.name, type: c.type, taille: 42),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  c.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                formatAr(c.balance),
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontTitre,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.balance < 0 ? p.depense : p.texte,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    BoutonVola(
+                      libelle: 'Ajouter une opération',
+                      icone: 'plus',
+                      onTap: _ajouter,
+                    ),
+                    const SizedBox(height: 18),
+                    Center(
+                      child: Text(
+                        "Gestion d'argent · Votre carnet de comptes",
+                        style: TextStyle(fontSize: 12, color: p.texteDoux),
                       ),
                     ),
                   ],
@@ -201,6 +219,26 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Titre extends StatelessWidget {
+  const _Titre(this.texte, this.p);
+
+  final String texte;
+  final Palette p;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      texte,
+      style: TextStyle(
+        fontFamily: AppTheme.fontTitre,
+        fontSize: 19,
+        fontWeight: FontWeight.w600,
+        color: p.texte,
       ),
     );
   }
@@ -348,145 +386,90 @@ class _CarteFlux extends StatelessWidget {
   }
 }
 
-/// Anneau des dépenses du mois par catégorie, avec sa légende.
-class _Apercu extends StatelessWidget {
-  const _Apercu({required this.categories, required this.total});
+/// Argent restant du mois, avec la part des revenus déjà dépensée.
+class _CarteRestant extends StatelessWidget {
+  const _CarteRestant({
+    required this.restant,
+    required this.revenus,
+    required this.depenses,
+    required this.onTap,
+  });
 
-  final List<CategoryTotal> categories;
-  final int total;
-
-  static const _couleurs = <Color>[
-    Color(0xFFB5523B),
-    Color(0xFFE0A030),
-    Color(0xFF8B9A4A),
-    Color(0xFFC8B494),
-  ];
-
-  /// Les 3 plus grosses catégories, le reste regroupé dans « Autres ».
-  List<(String, int)> _regrouper() {
-    final tri = [...categories]..sort((a, b) => b.amount.compareTo(a.amount));
-    final gardees = tri.take(3).toList();
-    final reste = tri.skip(3).fold<int>(0, (somme, c) => somme + c.amount);
-    return [
-      for (final c in gardees) (c.name, c.amount),
-      if (reste > 0) ('Autres', reste),
-    ];
-  }
+  final int restant;
+  final int revenus;
+  final int depenses;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final parts = _regrouper();
+    final part = revenus <= 0 ? 0.0 : depenses / revenus;
+    final couleurBarre = part >= 1 ? p.depense : p.accent;
 
-    if (total <= 0 || parts.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 22),
-        child: Center(
-          child: Text(
-            'Aucune dépense ce mois-ci.',
-            style: TextStyle(color: p.texteDoux),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 150,
-          height: 150,
-          child: Stack(
-            alignment: Alignment.center,
+    return CarteVola(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              PieChart(
-                PieChartData(
-                  sectionsSpace: 2,
-                  centerSpaceRadius: 46,
-                  startDegreeOffset: -90,
-                  sections: [
-                    for (var i = 0; i < parts.length; i++)
-                      PieChartSectionData(
-                        value: parts[i].$2.toDouble(),
-                        color: _couleurs[i % _couleurs.length],
-                        radius: 22,
-                        showTitle: false,
-                      ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                width: 84,
+              const PastilleSvg('wallet'),
+              const SizedBox(width: 14),
+              Expanded(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Dépenses',
-                      style: TextStyle(fontSize: 11.5, color: p.texteDoux),
+                      'Argent restant',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: p.texteDoux,
+                      ),
                     ),
                     const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        formatAr(total),
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontTitre,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: p.texte,
-                        ),
+                    Text(
+                      formatAr(restant),
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontTitre,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w600,
+                        color: restant < 0 ? p.depense : p.texte,
                       ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Revenus moins dépenses du mois',
+                      style: TextStyle(fontSize: 11.5, color: p.texteDoux),
                     ),
                   ],
                 ),
               ),
+              Pictogramme('chevron-right', taille: 22, couleur: p.texteDoux),
             ],
           ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            children: [
-              for (var i = 0; i < parts.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _couleurs[i % _couleurs.length],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          parts[i].$1,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: p.texte,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${(parts[i].$2 / total * 100).round()} %',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: p.texteDoux,
-                        ),
-                      ),
-                    ],
+          if (revenus > 0) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: Stack(
+                children: [
+                  Container(height: 8, color: p.surfaceDouce),
+                  FractionallySizedBox(
+                    widthFactor: part.clamp(0.0, 1.0),
+                    child: Container(height: 8, color: couleurBarre),
                   ),
-                ),
-            ],
-          ),
-        ),
-      ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              '${(part * 100).round()} % de vos revenus du mois sont dépensés',
+              style: TextStyle(fontSize: 12, color: p.texteDoux),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
