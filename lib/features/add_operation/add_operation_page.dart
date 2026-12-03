@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:gestion_argent/widgets/texte.dart';
@@ -12,7 +11,6 @@ import '../../data/repository.dart';
 import '../../widgets/choix.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pastille_categorie.dart';
-import '../../widgets/pictogramme.dart';
 import '../../widgets/ui.dart';
 import 'choix_categorie.dart';
 
@@ -458,8 +456,8 @@ class _BoutonPlus extends StatelessWidget {
   }
 }
 
-/// Carte de la catégorie choisie : dégradé de sa couleur, icône blanche dans
-/// un cercle translucide, nom en grand et bouton « Changer ».
+/// Carte de la catégorie choisie : teintée de sa couleur, avec sa pastille,
+/// son nom, sa mention et un bouton « Changer ».
 class _CategorieChoisie extends StatelessWidget {
   const _CategorieChoisie({required this.info, required this.onTap});
 
@@ -468,11 +466,8 @@ class _CategorieChoisie extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.pal;
     final teinte = teinteCategorie(context, info.name);
-    final icone = iconeCategorie(info.name);
-    final lettre =
-        icone.startsWith('lettre-') ? icone.substring(7).toUpperCase() : null;
-    const blanc = Colors.white;
 
     return Container(
       margin: const EdgeInsets.only(top: 2),
@@ -481,21 +476,22 @@ class _CategorieChoisie extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color.lerp(teinte, AppColors.cacao, 0.2)!,
-            Color.lerp(teinte, AppColors.cacao, 0.52)!,
+            Color.alphaBlend(teinte.withValues(alpha: 0.14), p.surface),
+            p.surface,
           ],
         ),
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: teinte.withValues(alpha: 0.32)),
         boxShadow: [
           BoxShadow(
-            color: teinte.withValues(alpha: 0.38),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
+            color: teinte.withValues(alpha: 0.14),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(23),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -503,59 +499,23 @@ class _CategorieChoisie extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned(
-                  right: -30,
-                  top: -36,
+                  right: -26,
+                  top: -26,
                   child: Container(
-                    width: 130,
-                    height: 130,
+                    width: 106,
+                    height: 106,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: blanc.withValues(alpha: 0.10),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 46,
-                  bottom: -54,
-                  child: Container(
-                    width: 100,
-                    height: 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: blanc.withValues(alpha: 0.07),
+                      color: teinte.withValues(alpha: 0.08),
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: blanc.withValues(alpha: 0.20),
-                          border: Border.all(
-                            color: blanc.withValues(alpha: 0.38),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: lettre != null
-                            ? Text(
-                                lettre,
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontTitre,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1,
-                                  color: blanc,
-                                ),
-                              )
-                            : Pictogramme(icone, taille: 30, couleur: blanc),
-                      ),
-                      const SizedBox(width: 16),
+                      PastilleCategorie(info.name, taille: 54),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -565,29 +525,29 @@ class _CategorieChoisie extends StatelessWidget {
                               info.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontTitre,
-                                fontSize: 22,
+                                fontSize: 19,
                                 fontWeight: FontWeight.w600,
-                                color: blanc,
+                                color: p.texte,
                               ),
                             ),
-                            const SizedBox(height: 7),
+                            const SizedBox(height: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
+                                horizontal: 9,
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: blanc.withValues(alpha: 0.20),
+                                color: p.accent.withValues(alpha: 0.13),
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
                                 info.isDefault ? 'Par défaut' : 'Personnalisée',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: blanc,
+                                  color: p.accent,
                                 ),
                               ),
                             ),
@@ -597,31 +557,28 @@ class _CategorieChoisie extends StatelessWidget {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 9,
+                          horizontal: 12,
+                          vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: blanc.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color: blanc.withValues(alpha: 0.35),
-                          ),
+                          color: p.principal.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.swap_horiz_rounded,
                               size: 16,
-                              color: blanc,
+                              color: p.principal,
                             ),
-                            SizedBox(width: 5),
+                            const SizedBox(width: 5),
                             Text(
                               'Changer',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: blanc,
+                                color: p.principal,
                               ),
                             ),
                           ],

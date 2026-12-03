@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart' hide Text;
-import 'package:flutter/services.dart';
 import 'package:gestion_argent/widgets/texte.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_theme.dart';
-import '../../widgets/pictogramme.dart';
 import '../accounts/accounts_page.dart';
 import '../budgets/budgets_page.dart';
 import '../history/history_page.dart';
 import '../home/home_page.dart';
 import '../stats/stats_page.dart';
 
-/// Structure principale : le contenu et le menu du bas.
+/// Structure principale : le contenu et le menu flottant du bas.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -21,21 +20,16 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  /// Nom de l'icône SVG et libellé de chaque onglet.
   static const _entrees = <(String, String)>[
-    ('home', 'Accueil'),
-    ('wallet', 'Comptes'),
-    ('receipt', 'Historique'),
-    ('target', 'Budgets'),
-    ('bar-chart', 'Stats'),
+    (':wallet:', 'Accueil'),
+    (':credit-card:', 'Comptes'),
+    (':receipt:', 'Historique'),
+    (':target:', 'Budgets'),
+    (':bar-chart:', 'Stats'),
   ];
 
-  void _aller(int i) {
-    if (i != _index) setState(() => _index = i);
-  }
-
   Widget _page(int i) => switch (i) {
-        0 => HomePage(surOnglet: _aller),
+        0 => const HomePage(),
         1 => const AccountsPage(),
         2 => const HistoryPage(),
         3 => const BudgetsPage(),
@@ -57,7 +51,7 @@ class _AppShellState extends State<AppShell> {
       ),
       child: Scaffold(
         body: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
+          duration: const Duration(milliseconds: 320),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeIn,
           transitionBuilder: (child, animation) => FadeTransition(
@@ -78,15 +72,17 @@ class _AppShellState extends State<AppShell> {
         bottomNavigationBar: _BarreMenu(
           index: _index,
           entrees: _entrees,
-          onTap: _aller,
+          onTap: (i) {
+            if (i != _index) setState(() => _index = i);
+          },
         ),
       ),
     );
   }
 }
 
-/// Menu flottant en pilule : l'onglet actif est un bloc brun avec son
-/// icône et son nom en blanc.
+/// Menu flottant : chaque onglet montre son emoji et son nom. L'onglet
+/// actif est mis en valeur par une pastille caramel et un petit trait.
 class _BarreMenu extends StatelessWidget {
   const _BarreMenu({
     required this.index,
@@ -104,7 +100,7 @@ class _BarreMenu extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
         child: Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
@@ -113,7 +109,7 @@ class _BarreMenu extends StatelessWidget {
             border: Border.all(color: p.bordure),
             boxShadow: [
               BoxShadow(
-                color: p.principal.withValues(alpha: 0.16),
+                color: p.texte.withValues(alpha: 0.12),
                 blurRadius: 26,
                 offset: const Offset(0, 10),
               ),
@@ -123,8 +119,8 @@ class _BarreMenu extends StatelessWidget {
             children: [
               for (var i = 0; i < entrees.length; i++)
                 Expanded(
-                  child: _Onglet(
-                    icone: entrees[i].$1,
+                  child: _Entree(
+                    emoji: entrees[i].$1,
                     libelle: entrees[i].$2,
                     actif: i == index,
                     onTap: () => onTap(i),
@@ -138,15 +134,15 @@ class _BarreMenu extends StatelessWidget {
   }
 }
 
-class _Onglet extends StatelessWidget {
-  const _Onglet({
-    required this.icone,
+class _Entree extends StatelessWidget {
+  const _Entree({
+    required this.emoji,
     required this.libelle,
     required this.actif,
     required this.onTap,
   });
 
-  final String icone;
+  final String emoji;
   final String libelle;
   final bool actif;
   final VoidCallback onTap;
@@ -154,8 +150,7 @@ class _Onglet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    const duree = Duration(milliseconds: 260);
-    final couleur = actif ? p.surPrincipal : p.texteDoux;
+    const duree = Duration(milliseconds: 280);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -165,37 +160,40 @@ class _Onglet extends StatelessWidget {
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          gradient: actif
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [p.principal, Color.lerp(p.principal, p.accent, 0.5)!],
-                )
-              : null,
+          color: actif ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
           borderRadius: BorderRadius.circular(22),
-          boxShadow: actif
-              ? [
-                  BoxShadow(
-                    color: p.principal.withValues(alpha: 0.30),
-                    blurRadius: 12,
-                    offset: const Offset(0, 5),
-                  ),
-                ]
-              : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Pictogramme(icone, taille: 22, couleur: couleur),
+            AnimatedScale(
+              scale: actif ? 1.2 : 1.0,
+              duration: duree,
+              curve: Curves.easeOutBack,
+              child: Text(emoji, style: TextStyle(fontSize: 22, color: actif ? p.principal : p.texteDoux)),
+            ),
             const SizedBox(height: 3),
-            Text(
-              libelle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: actif ? FontWeight.w700 : FontWeight.w600,
-                color: couleur,
+            AnimatedDefaultTextStyle(
+              duration: duree,              style: TextStyle(
+                fontSize: 11,
+                fontWeight: actif ? FontWeight.w700 : FontWeight.w500,
+                color: actif ? p.principal : p.texteDoux,
+              ),
+              child: Text(
+                libelle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(height: 4),
+            AnimatedContainer(
+              duration: duree,
+              curve: Curves.easeOutCubic,
+              width: actif ? 16 : 0,
+              height: 3,
+              decoration: BoxDecoration(
+                color: p.accent,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
           ],

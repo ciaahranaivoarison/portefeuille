@@ -2,12 +2,12 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:gestion_argent/widgets/texte.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/emojis.dart';
 import '../../core/formats.dart';
 import '../../data/budgets.dart';
+import '../../widgets/entete_ecran.dart';
 import '../../widgets/etat_vide.dart';
-import '../../widgets/pastille_categorie.dart';
-import '../../widgets/pictogramme.dart';
-import '../../widgets/vola.dart';
+import '../../widgets/ui.dart';
 import 'budget_form_page.dart';
 
 class BudgetsPage extends StatefulWidget {
@@ -18,33 +18,20 @@ class BudgetsPage extends StatefulWidget {
 }
 
 class _BudgetsPageState extends State<BudgetsPage> {
-  static const _noms = [
-    'Janvier',
-    'Février',
-    'Mars',
-    'Avril',
-    'Mai',
-    'Juin',
-    'Juillet',
-    'Août',
-    'Septembre',
-    'Octobre',
-    'Novembre',
-    'Décembre',
-  ];
-
-  DateTime _mois = DateTime(DateTime.now().year, DateTime.now().month);
+  late DateTime _mois = DateTime(DateTime.now().year, DateTime.now().month);
   late Future<List<BudgetItem>> _futur = Budgets.instance.pourMois(_mois);
 
-  void _recharger() {
+  void _rafraichir() {
     setState(() {
       _futur = Budgets.instance.pourMois(_mois);
     });
   }
 
   void _changerMois(int delta) {
-    _mois = DateTime(_mois.year, _mois.month + delta);
-    _recharger();
+    setState(() {
+      _mois = DateTime(_mois.year, _mois.month + delta);
+      _futur = Budgets.instance.pourMois(_mois);
+    });
   }
 
   Future<void> _ouvrir({BudgetItem? budget}) async {
@@ -53,422 +40,295 @@ class _BudgetsPageState extends State<BudgetsPage> {
         builder: (_) => BudgetFormPage(mois: _mois, budget: budget),
       ),
     );
-    if (change == true) _recharger();
+    if (change == true) _rafraichir();
   }
 
-  /// Vert sous 80 %, orange jusqu'à 100 %, rouge au-delà.
-  Color _couleurEtat(Palette p, double ratio) {
-    if (ratio >= 1) return p.depense;
-    if (ratio >= 0.8) return const Color(0xFFE08A3A);
-    return p.revenu;
+  /// Couleur, message et emoji selon la part du budget déjà dépensée.
+  (Color, String, String) _etat(Palette p, BudgetItem b) {
+    if (b.ratio > 1) return (p.depense, 'Dépassé', ':alert-octagon:');
+    if (b.ratio >= 0.8) return (p.accent, 'Presque atteint', ':alert-triangle:');
+    return (p.revenu, 'Dans le budget', ':check-circle:');
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _chiffre(
+    BuildContext context,
+    String label,
+    String valeur,
+    Color couleur,
+  ) {
     final p = context.pal;
-    return Scaffold(
-      body: Column(
-        children: [
-          EnteteVola(
-            titre: 'Budgets',
-            droite: BoutonIcone(
-              icone: 'plus',
-              infobulle: tr('Nouveau budget'),
-              onTap: () => _ouvrir(),
-            ),
-          ),
-          Expanded(
-            child: FutureBuilder<List<BudgetItem>>(
-              future: _futur,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(child: Text('Erreur : ${snapshot.error}'));
-                }
-                final budgets = snapshot.data;
-                if (budgets == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                final total = budgets.fold<int>(0, (s, b) => s + b.amount);
-                final depense = budgets.fold<int>(0, (s, b) => s + b.spent);
-                final ratio = total == 0 ? 0.0 : depense / total;
-
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 12),
-                      child: Text(
-                        'Une limite mensuelle par catégorie',
-                        style: TextStyle(fontSize: 13, color: p.texteDoux),
-                      ),
-                    ),
-                    _CarteBudget(
-                      mois: '${_noms[_mois.month - 1]} ${_mois.year}',
-                      total: total,
-                      depense: depense,
-                      ratio: ratio,
-                      onPrecedent: () => _changerMois(-1),
-                      onSuivant: () => _changerMois(1),
-                    ),
-                    const SizedBox(height: 16),
-                    if (budgets.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 30),
-                        child: EtatVide(
-                          titre: 'Aucun budget défini',
-                          message:
-                              'Appuyez sur le bouton + en haut à droite pour fixer une limite mensuelle par catégorie.',
-                        ),
-                      )
-                    else
-                      for (final b in budgets)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _LigneBudget(
-                            budget: b,
-                            couleur: _couleurEtat(p, b.ratio),
-                            onTap: () => _ouvrir(budget: b),
-                          ),
-                        ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Grande carte brune : ensemble des budgets du mois.
-class _CarteBudget extends StatelessWidget {
-  const _CarteBudget({
-    required this.mois,
-    required this.total,
-    required this.depense,
-    required this.ratio,
-    required this.onPrecedent,
-    required this.onSuivant,
-  });
-
-  final String mois;
-  final int total;
-  final int depense;
-  final double ratio;
-  final VoidCallback onPrecedent;
-  final VoidCallback onSuivant;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    final pourcentage = (ratio * 100).round();
-
-    return CarteHero(
+    return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Budget mensuel total',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: p.surHero.withValues(alpha: 0.85),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Tooltip(
-                          message: tr('Mois précédent'),
-                          child: InkResponse(
-                            onTap: onPrecedent,
-                            radius: 20,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Pictogramme(
-                                'chevron-left',
-                                taille: 20,
-                                couleur: p.surHero,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          mois,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: p.surHero,
-                          ),
-                        ),
-                        Tooltip(
-                          message: tr('Mois suivant'),
-                          child: InkResponse(
-                            onTap: onSuivant,
-                            radius: 20,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: Pictogramme(
-                                'chevron-right',
-                                taille: 20,
-                                couleur: p.surHero,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Pictogramme(
-                'leaf',
-                taille: 46,
-                couleur: p.surHero.withValues(alpha: 0.55),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          Text(label, style: TextStyle(fontSize: 11.5, color: p.texteDoux)),
+          const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              formatAr(total),
+              valeur,
               style: TextStyle(
                 fontFamily: AppTheme.fontTitre,
-                fontSize: 34,
                 fontWeight: FontWeight.w600,
-                color: p.surHero,
+                fontSize: 13.5,
+                color: couleur,
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Stack(
-              children: [
-                Container(height: 10, color: p.surHero.withValues(alpha: 0.2)),
-                FractionallySizedBox(
-                  widthFactor: ratio.clamp(0.0, 1.0),
-                  child: Container(
-                    height: 10,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Color(0xFFF0B35A), Color(0xFFE0922F)],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Text(
-                '$pourcentage % ${tr('utilisé')}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: p.surHero,
-                ),
-              ),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  '${formatAr(depense)} dépensés sur ${formatAr(total)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: p.surHero.withValues(alpha: 0.85),
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
     );
   }
-}
 
-/// Un budget par catégorie : état, barre, prévu, dépensé et restant.
-class _LigneBudget extends StatelessWidget {
-  const _LigneBudget({
-    required this.budget,
-    required this.couleur,
-    required this.onTap,
-  });
+  Widget _barre(Palette p, double valeur, Color couleur, double hauteur) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: valeur > 1 ? 1.0 : valeur),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => LinearProgressIndicator(
+        value: v,
+        minHeight: hauteur,
+        color: couleur,
+        backgroundColor: p.bordure,
+        borderRadius: BorderRadius.circular(hauteur / 2),
+      ),
+    );
+  }
 
-  final BudgetItem budget;
-  final Color couleur;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _selecteurMois(BuildContext context) {
     final p = context.pal;
-    final pourcentage = (budget.ratio * 100).round();
-    final depasse = budget.remaining < 0;
-    final (etat, icone) = budget.ratio >= 1
-        ? ('Dépassé', 'alert-octagon')
-        : (budget.ratio >= 0.8
-            ? ('Presque atteint', 'alert-triangle')
-            : ('Dans le budget', 'check-circle'));
-
-    return CarteVola(
-      onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Column(
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.bordure),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              PastilleCategorie(budget.categoryName, taille: 46),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      budget.categoryName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15.5,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(7, 3, 10, 3),
-                      decoration: BoxDecoration(
-                        color: couleur.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Pictogramme(icone, taille: 14, couleur: couleur),
-                          const SizedBox(width: 5),
-                          Text(
-                            etat,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: couleur,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+          IconButton(
+            tooltip: tr('Mois précédent'),
+            icon: const Icon(Icons.chevron_left_rounded),
+            onPressed: () => _changerMois(-1),
+          ),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: Text(
+              libelleMois(_mois),
+              key: ValueKey<DateTime>(_mois),
+              style: TextStyle(
+                fontFamily: AppTheme.fontTitre,
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+                color: p.texte,
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Prévu',
-                    style: TextStyle(fontSize: 11, color: p.texteDoux),
+            ),
+          ),
+          IconButton(
+            tooltip: tr('Mois suivant'),
+            icon: const Icon(Icons.chevron_right_rounded),
+            onPressed: () => _changerMois(1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resume(BuildContext context, int prevu, int depense) {
+    final p = context.pal;
+    final ratio = prevu > 0 ? depense / prevu : 0.0;
+    final couleur =
+        ratio > 1 ? p.depense : (ratio >= 0.8 ? p.accent : p.revenu);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const PastilleEmoji(':calculator:', taille: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Ensemble des budgets',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${formatAr(depense)} dépensés sur ${formatAr(prevu)}',
+                        style: TextStyle(fontSize: 12, color: p.texteDoux),
+                      ),
+                    ],
                   ),
-                  Text(
-                    formatAr(budget.amount),
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontTitre,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: p.texte,
-                    ),
+                ),
+                Text(
+                  '${(ratio * 100).round()} %',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontTitre,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: couleur,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _barre(p, ratio, couleur, 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _carte(BuildContext context, BudgetItem b, int index) {
+    final p = context.pal;
+    final (couleur, message, emojiEtat) = _etat(p, b);
+    final pourcentage = (b.ratio * 100).round();
+
+    return Apparition(
+      key: ValueKey('budget${b.id}'),
+      index: index,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Card(
+          child: InkWell(
+            onTap: () => _ouvrir(budget: b),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      PastilleEmoji(emojiCategorie(b.categoryName), taille: 46),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              b.categoryName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: couleur.withValues(alpha: 0.13),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '$emojiEtat $message · $pourcentage %',
+                                style: TextStyle(
+                                  color: couleur,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _barre(p, b.ratio, couleur, 9),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      _chiffre(context, 'Prévu', formatAr(b.amount), p.texte),
+                      _chiffre(context, 'Dépensé', formatAr(b.spent), couleur),
+                      _chiffre(
+                        context,
+                        b.remaining < 0 ? 'Dépassement' : 'Restant',
+                        formatAr(b.remaining.abs()),
+                        b.remaining < 0 ? p.depense : p.revenu,
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(5),
-            child: Stack(
-              children: [
-                Container(height: 8, color: p.surfaceDouce),
-                FractionallySizedBox(
-                  widthFactor: budget.ratio.clamp(0.0, 1.0),
-                  child: Container(height: 8, color: couleur),
-                ),
-              ],
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _Colonne(
-                  libelle: 'Dépensé',
-                  valeur: formatAr(budget.spent),
-                  couleur: p.texte,
-                ),
-              ),
-              Expanded(
-                child: _Colonne(
-                  libelle: depasse ? 'Dépassement' : 'Restant',
-                  valeur: formatAr(depasse ? -budget.remaining : budget.remaining),
-                  couleur: depasse ? p.depense : p.revenu,
-                ),
-              ),
-              Text(
-                '$pourcentage %',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: couleur,
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
-}
-
-class _Colonne extends StatelessWidget {
-  const _Colonne({
-    required this.libelle,
-    required this.valeur,
-    required this.couleur,
-  });
-
-  final String libelle;
-  final String valeur;
-  final Color couleur;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(libelle, style: TextStyle(fontSize: 11.5, color: p.texteDoux)),
-        const SizedBox(height: 1),
-        Text(
-          valeur,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: AppTheme.fontTitre,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-            color: couleur,
-          ),
-        ),
-      ],
+    return Scaffold(
+      body: FutureBuilder<List<BudgetItem>>(
+        future: _futur,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Erreur : ${snapshot.error}'));
+          }
+          final budgets = snapshot.data;
+          if (budgets == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final n = budgets.length;
+          final prevu = budgets.fold<int>(0, (s, b) => s + b.amount);
+          final depense = budgets.fold<int>(0, (s, b) => s + b.spent);
+
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              EnteteEcran(
+                emoji: ':target:',
+                titre: 'Budgets',
+                sousTitre: 'Une limite mensuelle par catégorie',
+                etiquette: n > 0 ? 'BUDGET MENSUEL TOTAL' : null,
+                montant: n > 0 ? prevu : null,
+                action: BoutonHeader(
+                  icone: Icons.add_rounded,
+                  infobulle: tr('Nouveau budget'),
+                  onTap: () => _ouvrir(),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _selecteurMois(context),
+                    const SizedBox(height: 14),
+                    if (n == 0)
+                      const EtatVide(
+                        titre: 'Aucun budget défini',
+                        message: 'Appuyez sur le bouton + en haut à droite pour fixer une limite mensuelle par catégorie.',
+                      ),
+                    if (n > 0) ...[
+                      Apparition(
+                        index: 0,
+                        child: _resume(context, prevu, depense),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    for (var i = 0; i < n; i++)
+                      _carte(context, budgets[i], i + 1),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

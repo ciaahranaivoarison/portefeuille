@@ -35,9 +35,7 @@ _Dessin _drapeau(String contenu) => _Dessin(
 /// Toutes les icônes de l'application, par nom (utilisées sous la forme
 /// `:nom:` dans les textes).
 final Map<String, _Dessin> _dessins = {
-  // Icônes supplémentaires (fichier pictogrammes_extra.dart)
   ...iconesSupplementaires.map((k, v) => MapEntry(k, _t(v))),
-
   // Catégories de dépenses
   'utensils': _t(
     '<path d="M6 3v6a2.5 2.5 0 0 0 5 0V3"/><path d="M8.5 3v18"/>'
@@ -322,8 +320,7 @@ class Pictogramme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Badge à initiale pour une catégorie dont le nom n'est pas reconnu.
-    if (nom.startsWith('lettre-')) {
+        if (nom.startsWith('lettre-')) {
       final lettre = nom.substring(7).toUpperCase();
       final teinte = couleur ?? context.pal.principal;
       return Container(
@@ -345,7 +342,6 @@ class Pictogramme extends StatelessWidget {
         ),
       );
     }
-
     final dessin = _dessins[nom];
     if (dessin == null) return SizedBox(width: taille, height: taille);
     return SvgPicture.string(

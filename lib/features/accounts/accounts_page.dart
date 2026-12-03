@@ -2,12 +2,12 @@ import 'package:flutter/material.dart' hide Text;
 import 'package:gestion_argent/widgets/texte.dart';
 
 import '../../core/app_theme.dart';
-import '../../core/formats.dart';
+import '../../core/emojis.dart';
+import '../../data/accounts.dart';
 import '../../data/repository.dart';
-import '../../widgets/badge_compte.dart';
+import '../../widgets/entete_ecran.dart';
 import '../../widgets/etat_vide.dart';
-import '../../widgets/pictogramme.dart';
-import '../../widgets/vola.dart';
+import '../../widgets/ui.dart';
 import 'account_form_page.dart';
 
 class AccountsPage extends StatefulWidget {
@@ -20,7 +20,7 @@ class AccountsPage extends StatefulWidget {
 class _AccountsPageState extends State<AccountsPage> {
   late Future<List<AccountBalance>> _futur = Repository.instance.comptes();
 
-  void _recharger() {
+  void _rafraichir() {
     setState(() {
       _futur = Repository.instance.comptes();
     });
@@ -30,222 +30,144 @@ class _AccountsPageState extends State<AccountsPage> {
     final change = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => AccountFormPage(compteId: compteId)),
     );
-    if (change == true) _recharger();
+    if (change == true) _rafraichir();
   }
 
-  String _libelleType(String type) => switch (type) {
-        'cash' => 'Espèces',
-        'bank' => 'Banque',
-        _ => 'Mobile money',
-      };
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _carte(BuildContext context, AccountBalance c, int total, int index) {
     final p = context.pal;
-    return Scaffold(
-      body: Column(
-        children: [
-          EnteteVola(
-            titre: 'Comptes',
-            droite: BoutonIcone(
-              icone: 'plus',
-              infobulle: tr('Nouveau compte'),
-              onTap: () => _ouvrir(),
-            ),
-          ),
-          Expanded(
-            child: FutureBuilder<List<AccountBalance>>(
-              future: _futur,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(child: Text('Erreur : ${snapshot.error}'));
-                }
-                final comptes = snapshot.data;
-                if (comptes == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (comptes.isEmpty) {
-                  return const EtatVide(
-                    titre: 'Aucun compte',
-                    message:
-                        'Appuyez sur le bouton + en haut à droite pour créer votre premier compte.',
-                  );
-                }
-                final total =
-                    comptes.fold<int>(0, (somme, c) => somme + c.balance);
-                final n = comptes.length;
+    final part = (total > 0 && c.balance > 0) ? c.balance / total : 0.0;
 
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-                  children: [
-                    CarteHero(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Total de tous les comptes',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: p.surHero.withValues(alpha: 0.85),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    formatAr(total),
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontTitre,
-                                      fontSize: 34,
-                                      fontWeight: FontWeight.w600,
-                                      color: p.surHero,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: p.surHero.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    n > 1 ? '$n comptes' : '$n compte',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: p.surHero,
-                                    ),
-                                  ),
-                                ),
-                              ],
+    return Apparition(
+      key: ValueKey('compte${c.id}'),
+      index: index,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Card(
+          child: InkWell(
+            onTap: () => _ouvrir(compteId: c.id),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      PastilleEmoji(emojiCompte(c.type), taille: 46),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          PastilleSvg(
-                            'wallet',
-                            taille: 50,
-                            fond: p.surHero.withValues(alpha: 0.16),
-                            couleur: p.surHero,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    for (final c in comptes)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _CarteCompte(
-                          compte: c,
-                          part: total > 0 && c.balance > 0
-                              ? c.balance / total
-                              : 0,
-                          type: _libelleType(c.type),
-                          onTap: () => _ouvrir(compteId: c.id),
+                            const SizedBox(height: 2),
+                            Text(
+                              libelleTypeCompte(c.type),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: p.texteDoux,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Un compte : badge, nom, type, solde et part du total.
-class _CarteCompte extends StatelessWidget {
-  const _CarteCompte({
-    required this.compte,
-    required this.part,
-    required this.type,
-    required this.onTap,
-  });
-
-  final AccountBalance compte;
-  final double part;
-  final String type;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return CarteVola(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-      onTap: onTap,
-      child: Column(
-        children: [
-          Row(
-            children: [
-              BadgeCompte(nom: compte.name, type: compte.type),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      compte.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15.5,
+                      MontantAnime(
+                        montant: c.balance,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontTitre,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: c.balance < 0 ? p.depense : p.texte,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (part > 0) ...[
+                    const SizedBox(height: 14),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: part),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, valeur, _) =>
+                          LinearProgressIndicator(
+                        value: valeur,
+                        minHeight: 6,
+                        color: p.accent,
+                        backgroundColor: p.bordure,
+                        borderRadius: BorderRadius.circular(3),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      type,
-                      style: TextStyle(fontSize: 12.5, color: p.texteDoux),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${(part * 100).round()} % du total',
+                        style: TextStyle(fontSize: 11.5, color: p.texteDoux),
+                      ),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                formatAr(compte.balance),
-                style: TextStyle(
-                  fontFamily: AppTheme.fontTitre,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: compte.balance < 0 ? p.depense : p.texte,
-                ),
-              ),
-            ],
-          ),
-          if (compte.balance > 0) ...[
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Stack(
-                children: [
-                  Container(height: 6, color: p.surfaceDouce),
-                  FractionallySizedBox(
-                    widthFactor: part.clamp(0.0, 1.0),
-                    child: Container(height: 6, color: p.accent),
-                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '${(part * 100).round()} % du total',
-                style: TextStyle(fontSize: 12, color: p.texteDoux),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: FutureBuilder<List<AccountBalance>>(
+        future: _futur,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Erreur : ${snapshot.error}'));
+          }
+          final comptes = snapshot.data;
+          if (comptes == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final total = comptes.fold<int>(0, (somme, c) => somme + c.balance);
+          final n = comptes.length;
+
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              EnteteEcran(
+                emoji: ':credit-card:',
+                titre: 'Comptes',
+                sousTitre: n > 1 ? '$n comptes' : '$n compte',
+                etiquette: 'TOTAL DE TOUS LES COMPTES',
+                montant: total,
+                action: BoutonHeader(
+                  icone: Icons.add_rounded,
+                  infobulle: tr('Nouveau compte'),
+                  onTap: () => _ouvrir(),
+                ),
               ),
-            ),
-          ],
-        ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (n == 0)
+                      const EtatVide(
+                        titre: 'Aucun compte',
+                        message: 'Appuyez sur le bouton + en haut à droite pour créer votre premier compte.',
+                      ),
+                    for (var i = 0; i < n; i++)
+                      _carte(context, comptes[i], total, i),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
