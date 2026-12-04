@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <algorithm>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -25,8 +26,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(300, 30);
-  Win32Window::Size size(500, 940);
+  // Fenetre au format telephone, centree et toujours entiere dans l'ecran.
+  RECT zone = {0, 0, 1280, 720};
+  SystemParametersInfo(SPI_GETWORKAREA, 0, &zone, 0);
+  const double echelle = GetDpiForSystem() / 96.0;
+  const double largeur_zone = (zone.right - zone.left) / echelle;
+  const double hauteur_zone = (zone.bottom - zone.top) / echelle;
+  const double hauteur_fenetre = std::min(820.0, hauteur_zone - 16.0);
+  const double largeur_fenetre =
+      std::min(hauteur_fenetre * 0.56, largeur_zone - 16.0);
+  Win32Window::Point origin(
+      static_cast<unsigned int>(zone.left / echelle +
+                                (largeur_zone - largeur_fenetre) / 2.0),
+      static_cast<unsigned int>(zone.top / echelle +
+                                (hauteur_zone - hauteur_fenetre) / 2.0));
+  Win32Window::Size size(static_cast<unsigned int>(largeur_fenetre),
+                         static_cast<unsigned int>(hauteur_fenetre));
   if (!window.Create(L"vola", origin, size)) {
     return EXIT_FAILURE;
   }

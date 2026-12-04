@@ -135,7 +135,7 @@ bool Win32Window::Create(const std::wstring& title,
   double scale_factor = dpi / 96.0;
 
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      window_class, title.c_str(), (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX),
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
@@ -179,7 +179,34 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
-    case WM_DESTROY:
+    case WM_MOVING: {
+      RECT* cadre = reinterpret_cast<RECT*>(lparam);
+      HMONITOR ecran = MonitorFromRect(cadre, MONITOR_DEFAULTTONEAREST);
+      MONITORINFO infos = {};
+      infos.cbSize = sizeof(infos);
+      if (GetMonitorInfo(ecran, &infos)) {
+        const LONG largeur = cadre->right - cadre->left;
+        const LONG hauteur = cadre->bottom - cadre->top;
+        if (cadre->left < infos.rcWork.left) {
+          cadre->left = infos.rcWork.left;
+          cadre->right = cadre->left + largeur;
+        }
+        if (cadre->top < infos.rcWork.top) {
+          cadre->top = infos.rcWork.top;
+          cadre->bottom = cadre->top + hauteur;
+        }
+        if (cadre->right > infos.rcWork.right) {
+          cadre->right = infos.rcWork.right;
+          cadre->left = cadre->right - largeur;
+        }
+        if (cadre->bottom > infos.rcWork.bottom) {
+          cadre->bottom = infos.rcWork.bottom;
+          cadre->top = cadre->bottom - hauteur;
+        }
+      }
+      return TRUE;
+    }
+case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();
       if (quit_on_close_) {

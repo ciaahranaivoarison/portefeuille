@@ -3,18 +3,87 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:gestion_argent/widgets/texte.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/empreinte_native.dart';
 import '../../core/security_service.dart';
-import '../../widgets/couleur_securite.dart';
-import '../../widgets/pave_numerique.dart';
-import 'lien_oublie.dart';
+import 'decor_vola.dart';
+import 'recuperation_page.dart';
+
+// ───────────────────────────── Couleurs ─────────────────────────────
+
+class _C {
+  static const fondBas = Color(0xFF4A2916);
+  static const creme = Color(0xFFFFF8EE);
+  static const cremeTexte = Color(0xFFF6E7D3);
+  static const brun = Color(0xFF6B3A1E);
+  static const encre = Color(0xFF2A1A10);
+  static const erreur = Color(0xFFB5523B);
+  static const champ = Color(0xFFFBF1E4);
+  static const indice = Color(0xFF9B8573);
+}
+
+// ───────────────────────────── Icônes SVG ─────────────────────────────
+
+const _entete = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+    'fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round" '
+    'stroke-linejoin="round">';
+
+const _svgCadenas = '$_entete<rect x="3.5" y="11" width="17" height="10.5" '
+    'rx="2.5"/><path d="M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11"/>'
+    '<path d="M12 15v2.5"/></svg>';
+
+const _svgOeil = '$_entete<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/>'
+    '<circle cx="12" cy="12" r="3"/></svg>';
+
+const _svgOeilBarre = '$_entete<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 '
+    '0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 '
+    '0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>'
+    '<path d="M1 1l22 22"/></svg>';
+
+const _svgEmpreinte = '$_entete<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>'
+    '<path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>'
+    '<path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>'
+    '<path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/>'
+    '<path d="M21.8 16c.2-2 .131-5.354 0-6"/>'
+    '<path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>'
+    '<path d="M8.65 22c.21-.66.45-1.32.57-2"/>'
+    '<path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>';
+
+const _svgRetour = '$_entete<path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
+
+const _svgEffacer = '$_entete<path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/>'
+    '<path d="M17 9.5l-5 5M12 9.5l5 5"/></svg>';
+
+class _Icone extends StatelessWidget {
+  const _Icone(this.svg, {required this.taille, required this.couleur});
+
+  final String svg;
+  final double taille;
+  final Color couleur;
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      svg,
+      width: taille,
+      height: taille,
+      colorFilter: ColorFilter.mode(couleur, BlendMode.srcIn),
+    );
+  }
+}
+
+// ───────────────────────────── Écran ─────────────────────────────
 
 /// Écran de verrouillage : demande le code PIN ou le mot de passe, et lit
 /// l'empreinte digitale automatiquement si la biométrie est activée.
 /// Sert au lancement de l'application et à confirmer son identité
 /// avant de modifier ou de désactiver la protection.
+///
+/// L'écran ne défile jamais : si la place manque (petite fenêtre, clavier
+/// ouvert), tout son contenu se réduit pour rester entier.
 class LockScreen extends StatefulWidget {
   const LockScreen({
     super.key,
@@ -142,7 +211,6 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     } else if (e.type == 'erreur') {
       final code = e.detail;
       if (code == '2' || code == '3') {
-        // Lecture illisible ou délai dépassé : on relance.
         Future<void>.delayed(const Duration(milliseconds: 600), () {
           if (mounted && _scan) _demarrerScan();
         });
@@ -215,6 +283,16 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     setState(() => _saisie = _saisie.substring(0, _saisie.length - 1));
   }
 
+  void _ouvrirRecuperation() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RecuperationPage(onRecupere: widget.onUnlocked),
+      ),
+    );
+  }
+
+  // ───────────────────────────── Éléments ─────────────────────────────
+
   /// Fait trembler son contenu à chaque nouvelle erreur.
   Widget _secousse({required Widget child}) {
     return TweenAnimationBuilder<double>(
@@ -229,209 +307,277 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Champ blanc arrondi : cadenas à gauche, œil à droite.
-  Widget _champMotDePasse(CouleurSecurite c) {
-    final bordure = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(30),
-      borderSide: BorderSide.none,
-    );
-    return TextField(
-      controller: _motDePasseCtrl,
-      obscureText: _masque,
-      enabled: _attente == 0,
-      onSubmitted: _verifier,
-      cursorColor: c.surBouton,
-      style: TextStyle(color: c.champ, fontSize: 17),
-      decoration: InputDecoration(
-        hintText: tr('Mot de passe'),
-        hintStyle: TextStyle(color: c.surBouton.withValues(alpha: 0.55)),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-        prefixIcon: Icon(Icons.lock_outline_rounded, color: c.surBouton),
-        suffixIcon: IconButton(
-          icon: Icon(
-            _masque ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-            color: c.surBouton.withValues(alpha: 0.7),
-          ),
-          onPressed: () => setState(() => _masque = !_masque),
-        ),
-        border: bordure,
-        enabledBorder: bordure,
-        disabledBorder: bordure,
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(30),
-          borderSide: BorderSide(
-            color: c.surBouton.withValues(alpha: 0.6),
-            width: 1.6,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Bouton blanc « Déverrouiller » au texte brun.
-  Widget _boutonDeverrouiller(CouleurSecurite c) {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: FilledButton(
-        onPressed:
-            _attente > 0 ? null : () => _verifier(_motDePasseCtrl.text),
-        style: FilledButton.styleFrom(
-          backgroundColor: c.bouton,
-          foregroundColor: c.surBouton,
-          disabledBackgroundColor: c.bouton.withValues(alpha: 0.5),
-          disabledForegroundColor: c.surBouton.withValues(alpha: 0.6),
-          shape: const StadiumBorder(),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        child: const Text('Déverrouiller'),
-      ),
-    );
-  }
-
-  /// Message d'erreur. En mode PIN, sa hauteur est fixe pour que le
-  /// pavé ne bouge pas quand le message apparaît.
-  Widget _zoneMessage(CouleurSecurite c, String message, {required bool fixe}) {
-    final texte = Text(
-      message,
-      key: ValueKey<String>(message),
-      textAlign: TextAlign.center,
-      style: TextStyle(color: c.erreur, fontWeight: FontWeight.w700),
-    );
-    if (fixe) {
-      return SizedBox(
-        height: 40,
-        child: Center(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: texte,
-          ),
-        ),
-      );
-    }
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      alignment: Alignment.topCenter,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: message.isEmpty ? 8 : 12),
-        child: message.isEmpty ? const SizedBox(height: 0) : texte,
-      ),
-    );
-  }
-
-  /// Cercle blanc avec cadenas brun, posé à cheval sur le panneau.
-  Widget _cercleCadenas(CouleurSecurite c) {
+  /// Champ en pilule : le mot de passe et l'œil (le cadenas est déjà sur
+  /// la carte, il n'est pas répété ici).
+  Widget _champ(double s) {
     return Container(
-      width: 84,
-      height: 84,
+      height: 58 * s,
+      padding: EdgeInsets.fromLTRB(24 * s, 0, 14 * s, 0),
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        boxShadow: [
+        color: _C.champ,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: const Color(0xFFF0DFC9)),
+        boxShadow: const [
           BoxShadow(
-            color: c.surBouton.withValues(alpha: 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: Color(0x1AB07A4A),
+            blurRadius: 12,
+            offset: Offset(0, 5),
           ),
         ],
       ),
-      child: Icon(Icons.lock_outline_rounded, size: 40, color: c.surBouton),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _motDePasseCtrl,
+              obscureText: _masque,
+              enabled: _attente == 0,
+              onSubmitted: _verifier,
+              cursorColor: _C.brun,
+              style: TextStyle(fontSize: 17 * s, color: _C.encre),
+              decoration: InputDecoration(
+                hintText: tr('Mot de passe'),
+                hintStyle: TextStyle(fontSize: 17 * s, color: _C.indice),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                filled: false,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          InkResponse(
+            onTap: () => setState(() => _masque = !_masque),
+            radius: 24,
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: _Icone(
+                _masque ? _svgOeil : _svgOeilBarre,
+                taille: 25 * s,
+                couleur: _C.encre,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _panneau(CouleurSecurite c, bool pin, String message) {
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.topCenter,
-      children: [
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 42),
-          padding: EdgeInsets.fromLTRB(20, 58, 20, pin ? 10 : 22),
-          decoration: BoxDecoration(
-            color: c.panneau,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: c.bordurePanneau),
+  /// Points du code PIN.
+  Widget _points(double s) {
+    final enErreur = _erreur != null && _saisie.isEmpty;
+    final couleur = enErreur ? _C.erreur : _C.brun;
+    return SizedBox(
+      height: 32 * s,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (var i = 0; i < _longueur; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              margin: EdgeInsets.symmetric(horizontal: 9 * s),
+              width: 20 * s,
+              height: 20 * s,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: (i < _saisie.length || enErreur)
+                    ? couleur
+                    : Colors.transparent,
+                border: Border.all(color: couleur, width: 2),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Pavé de chiffres bruns.
+  Widget _pave(double s) {
+    Widget touche(Widget contenu, VoidCallback surTouche) => Expanded(
+          child: InkResponse(
+            onTap: _attente > 0
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    surTouche();
+                  },
+            radius: 34,
+            child: SizedBox(height: 54 * s, child: Center(child: contenu)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                pin ? 'Saisissez votre code PIN' : 'Saisissez votre mot de passe',
-                textAlign: TextAlign.center,
+        );
+
+    Widget chiffre(String n) => touche(
+          Text(
+            n,
+            style: TextStyle(
+              fontFamily: AppTheme.fontTitre,
+              fontSize: 30 * s,
+              fontWeight: FontWeight.w600,
+              color: _C.brun,
+            ),
+          ),
+          () => _toucher(n),
+        );
+
+    return Column(
+      children: [
+        Row(children: [chiffre('1'), chiffre('2'), chiffre('3')]),
+        Row(children: [chiffre('4'), chiffre('5'), chiffre('6')]),
+        Row(children: [chiffre('7'), chiffre('8'), chiffre('9')]),
+        Row(
+          children: [
+            Expanded(child: SizedBox(height: 54 * s)),
+            chiffre('0'),
+            touche(
+              _Icone(_svgEffacer, taille: 27 * s, couleur: _C.brun),
+              _effacer,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _boutonDeverrouiller(double s) {
+    final actif = _attente == 0;
+    return Opacity(
+      opacity: actif ? 1 : 0.6,
+      child: Container(
+        height: 58 * s,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF9A5A2C), Color(0xFF6B3A1E), Color(0xFF55300F)],
+          ),
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x556B3A1E),
+              blurRadius: 16,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(30),
+            onTap: actif ? () => _verifier(_motDePasseCtrl.text) : null,
+            child: Center(
+              child: Text(
+                'Déverrouiller',
                 style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w500,
-                  color: c.texte,
+                  fontFamily: AppTheme.fontTitre,
+                  fontSize: 22 * s,
+                  fontWeight: FontWeight.w700,
+                  color: _C.cremeTexte,
                 ),
               ),
-              const SizedBox(height: 18),
-              _secousse(
-                child: pin
-                    ? PointsPin(
-                        longueur: _longueur,
-                        remplis: _saisie.length,
-                        erreur: _erreur != null && _saisie.isEmpty,
-                        surColore: true,
-                      )
-                    : _champMotDePasse(c),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _zoneMessage(String message, double s) {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      alignment: Alignment.topCenter,
+      child: message.isEmpty
+          ? SizedBox(height: 14 * s)
+          : Padding(
+              padding: EdgeInsets.symmetric(vertical: 10 * s),
+              child: Text(
+                message,
+                key: ValueKey<String>(message),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _C.erreur,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
               ),
-              _zoneMessage(c, message, fixe: pin),
-              if (pin)
-                PaveNumerique(
-                  onChiffre: _toucher,
-                  onEffacer: _effacer,
-                  actif: _attente == 0,
-                  surColore: true,
-                  hauteur: 60,
-                )
-              else
-                _boutonDeverrouiller(c),
-            ],
-          ),
-        ),
-        _cercleCadenas(c),
-      ],
+            ),
     );
   }
 
-  /// Bouton d'empreinte : la lecture est déjà lancée automatiquement.
-  Widget _blocBiometrie(CouleurSecurite c, bool pin) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        BoutonBiometrie(onTap: _toucherEmpreinte, taille: pin ? 64 : 92),
-        const SizedBox(height: 8),
-        Text(
-          _scan
-              ? 'Posez votre doigt sur le capteur'
-              : "Touchez pour utiliser l'empreinte",
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, color: c.texte),
-        ),
-      ],
-    );
-  }
-
-  Widget _pastille(CouleurSecurite c, IconData icone, String libelle) {
-    return SizedBox(
-      width: 104,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+  /// Carte crème avec le cercle brun et son cadenas. La pile de pièces est
+  /// posée au-dessus du coin gauche de la carte.
+  Widget _carte(bool pin, String message, double s) {
+    final diametre = 84 * s;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 26),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: c.voile),
-            child: Icon(icone, color: c.texte, size: 26),
+          Positioned(
+            left: -14 * s,
+            top: diametre / 2 - 94 * s,
+            child: PileDePieces(largeur: 62 * s),
           ),
-          const SizedBox(height: 8),
-          Text(
-            libelle,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, height: 1.2, color: c.texte),
+          Container(
+            width: double.infinity,
+            margin: EdgeInsets.only(top: diametre / 2),
+            padding: EdgeInsets.fromLTRB(22, diametre / 2 + 14 * s, 22, 22),
+            decoration: BoxDecoration(
+              color: _C.creme,
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: const [
+                BoxShadow(color: Color(0x55FFE2BF), blurRadius: 30),
+                BoxShadow(
+                  color: Color(0x403B1E0E),
+                  blurRadius: 26,
+                  offset: Offset(0, 14),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  pin ? 'Saisissez votre code PIN' : 'Saisissez votre mot de passe',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontTitre,
+                    fontSize: 19 * s,
+                    fontWeight: FontWeight.w700,
+                    color: _C.encre,
+                  ),
+                ),
+                SizedBox(height: 18 * s),
+                _secousse(child: pin ? _points(s) : _champ(s)),
+                _zoneMessage(message, s),
+                if (pin) _pave(s) else _boutonDeverrouiller(s),
+              ],
+            ),
+          ),
+          Container(
+            width: diametre,
+            height: diametre,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF9A5A2C), Color(0xFF5B3016)],
+              ),
+              border: Border.all(color: const Color(0xFFF3DFC2), width: 3),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x553B1E0E),
+                  blurRadius: 16,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Center(
+              child: _Icone(_svgCadenas, taille: 38 * s, couleur: _C.cremeTexte),
+            ),
           ),
         ],
       ),
@@ -440,113 +586,260 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final c = CouleurSecurite.de(context);
+    const double s = 1.0;
     final pin = _type == 'pin';
     final message = _attente > 0
         ? "Trop d'essais. Réessayez dans $_attente s."
         : (_erreur ?? _messageEmpreinte ?? '');
+    final sousTitre = widget.titre ?? "Gestion d'argent";
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: Colors.transparent,
-        systemNavigationBarColor: c.fondBas,
+        systemNavigationBarColor: _C.fondBas,
         systemNavigationBarIconBrightness: Brightness.light,
       ),
       child: Scaffold(
-        backgroundColor: c.fondBas,
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [c.fondHaut, c.fondBas],
-            ),
-          ),
-          child: SafeArea(
-            child: !_pret
-                ? Center(child: CircularProgressIndicator(color: c.texte))
-                : LayoutBuilder(
-                    builder: (context, contraintes) => SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: contraintes.maxHeight,
-                        ),
-                        child: IntrinsicHeight(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (widget.annulable)
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Padding(
-                                    padding:
-                                        const EdgeInsets.only(left: 6, top: 2),
-                                    child: IconButton(
-                                      icon: Icon(
-                                        Icons.arrow_back_rounded,
-                                        color: c.texte,
+        backgroundColor: _C.fondBas,
+        body: Stack(
+          children: [
+            const Positioned.fill(child: FondVola()),
+            SafeArea(
+              child: !_pret
+                  ? const Center(
+                      child: CircularProgressIndicator(color: _C.cremeTexte),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, contraintes) {
+                        // Pas de défilement : le contenu se réduit pour
+                        // toujours tenir entièrement dans l'espace libre.
+                        return Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SizedBox(
+                              width: contraintes.maxWidth,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (widget.annulable)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 10),
+                                        child: IconButton(
+                                          icon: const _Icone(
+                                            _svgRetour,
+                                            taille: 26,
+                                            couleur: _C.cremeTexte,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).maybePop(),
+                                        ),
                                       ),
-                                      onPressed: () =>
-                                          Navigator.of(context).maybePop(),
+                                    ),
+                                  const SizedBox(height: 8 * s),
+                                  const LogoFeuilles(taille: 118 * s),
+                                  Text(
+                                    'Vola',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontTitre,
+                                      fontSize: 76 * s,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.05,
+                                      color: _C.cremeTexte,
                                     ),
                                   ),
-                                )
-                              else
-                                const SizedBox(height: 22),
-                              Text(
-                                widget.titre ?? "Gestion d'argent",
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w700,
-                                  color: c.texte,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 26),
-                                child: _panneau(c, pin, message),
-                              ),
-                              const SizedBox(height: 22),
-                              if (!widget.annulable) LienOublie(pin: pin, onRecupere: widget.onUnlocked),
-                              if (_biometrie) Center(child: _blocBiometrie(c, pin)),
-                              const Spacer(),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceEvenly,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _pastille(
-                                      c,
-                                      Icons.wifi_off_rounded,
-                                      'Hors ligne',
+                                  Text(
+                                    sousTitre,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontTitre,
+                                      fontSize: 25 * s,
+                                      fontWeight: FontWeight.w500,
+                                      color: _C.cremeTexte,
                                     ),
-                                    _pastille(
-                                      c,
-                                      Icons.smartphone_rounded,
-                                      'Données privées',
-                                    ),
-                                    _pastille(
-                                      c,
-                                      Icons.verified_user_outlined,
-                                      'Sécurisé',
+                                  ),
+                                  if (widget.titre == null) ...[
+                                    const SizedBox(height: 16 * s),
+                                    ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 250 * s),
+                                      child: Text(
+                                        'Prenez le contrôle de vos finances',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontTitre,
+                                          fontStyle: FontStyle.italic,
+                                          fontSize: 18 * s,
+                                          height: 1.3,
+                                          color: _C.cremeTexte
+                                              .withValues(alpha: 0.9),
+                                        ),
+                                      ),
                                     ),
                                   ],
-                                ),
+                                  const SizedBox(height: 22 * s),
+                                  _carte(pin, message, s),
+                                  if (_biometrie) ...[
+                                    const SizedBox(height: 14 * s),
+                                    _BoutonEmpreinte(
+                                      onTap: _toucherEmpreinte,
+                                      actif: _scan,
+                                      taille: 80 * s,
+                                    ),
+                                    const SizedBox(height: 8 * s),
+                                    Text(
+                                      'Ou utilisez votre empreinte',
+                                      style: TextStyle(
+                                        fontSize: 14 * s,
+                                        color: _C.cremeTexte
+                                            .withValues(alpha: 0.92),
+                                      ),
+                                    ),
+                                  ],
+                                  if (!widget.annulable)
+                                    TextButton(
+                                      onPressed: _ouvrirRecuperation,
+                                      child: Text(
+                                        pin
+                                            ? 'Code PIN oublié ?'
+                                            : 'Mot de passe oublié ?',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          decoration: TextDecoration.underline,
+                                          decorationColor: _C.cremeTexte,
+                                          color: _C.cremeTexte
+                                              .withValues(alpha: 0.85),
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 10 * s),
+                                ],
                               ),
-                              const SizedBox(height: 18),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
-                  ),
-          ),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+/// Rond d'empreinte brun, avec un halo qui pulse pendant la lecture.
+class _BoutonEmpreinte extends StatefulWidget {
+  const _BoutonEmpreinte({
+    required this.onTap,
+    required this.actif,
+    required this.taille,
+  });
+
+  final VoidCallback onTap;
+  final bool actif;
+  final double taille;
+
+  @override
+  State<_BoutonEmpreinte> createState() => _BoutonEmpreinteState();
+}
+
+class _BoutonEmpreinteState extends State<_BoutonEmpreinte>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.actif) _ctrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BoutonEmpreinte ancien) {
+    super.didUpdateWidget(ancien);
+    if (widget.actif && !_ctrl.isAnimating) {
+      _ctrl.repeat();
+    } else if (!widget.actif && _ctrl.isAnimating) {
+      _ctrl.stop();
+      _ctrl.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.taille;
+    return SizedBox(
+      width: t * 1.5,
+      height: t * 1.5,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) {
+              final v = _ctrl.value;
+              return Container(
+                width: t * (1 + 0.45 * v),
+                height: t * (1 + 0.45 * v),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: _C.cremeTexte.withValues(
+                      alpha: widget.actif ? 0.5 * (1 - v) : 0,
+                    ),
+                    width: 2,
+                  ),
+                ),
+              );
+            },
+          ),
+          Container(
+            width: t,
+            height: t,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF9A5A2C), Color(0xFF5B3016)],
+              ),
+              border: Border.all(color: const Color(0xFFF3DFC2), width: 2.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x553B1E0E),
+                  blurRadius: 14,
+                  offset: Offset(0, 7),
+                ),
+              ],
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: widget.onTap,
+                child: Center(
+                  child: _Icone(
+                    _svgEmpreinte,
+                    taille: t * 0.56,
+                    couleur: _C.cremeTexte,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
